@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# List of devices (IP or hostname)
+DEVICES=(
+  "192.168.1.1"    # Router
+  "192.168.1.10"   # Proxmox server
+  "192.168.1.20"   # NAS
+)
+
+# Ports to check (per device, map IP to ports to scan)
+declare -A PORTS
+PORTS["192.168.1.1"]="80 443 22"
+PORTS["192.168.1.10"]="8006 22"
+PORTS["192.168.1.20"]="22 445"
+
+LOGFILE="$HOME/network_health_$(date +%F).log"
+echo "Network Health Check - $(date)" > "$LOGFILE"
+
+for IP in "${DEVICES[@]}"; do
+  echo "Checking $IP..." >> "$LOGFILE"
+
+  # Ping test (1 packet, timeout 3 seconds)
+  if ping -c 1 -W 3 "$IP" &>/dev/null; then
+    echo "  Ping: Success" >> "$LOGFILE"
+  else
+    echo "  Ping: FAIL" >> "$LOGFILE"
+  fi
+
+  # Check ports
+  for PORT in ${PORTS[$IP]}; do
+    nc -z -w 3 "$IP" "$PORT"
+    if [ $? -eq 0 ]; then
+      echo "  Port $PORT: OPEN" >> "$LOGFILE"
+    else
+      echo "  Port $PORT: CLOSED" >> "$LOGFILE"
+    fi
+  done
+
+  echo "" >> "$LOGFILE"
+done
+
+# Optional: Send Telegram alert (configure BOT_TOKEN and CHAT_ID first)
+# BOT_TOKEN="your_bot_token_here"
+# CHAT_ID="your_chat_id_here"
+# cat "$LOGFILE" | curl -s -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
+#   -d chat_id="$CHAT_ID" -d text="$(cat $LOGFILE)"
